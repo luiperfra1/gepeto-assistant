@@ -25,6 +25,8 @@ jobs:
           bash -n scripts/build.sh
           bash -n scripts/prepare-speech.sh
           python3 -m py_compile scripts/gepeto-adb.py
+          python3 -m py_compile scripts/check-play-protect.py
+          python3 scripts/check-play-protect.py --help >/dev/null
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
             [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo 'Tag must match Android versionName'; exit 1; }
