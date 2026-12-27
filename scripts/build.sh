@@ -61,5 +61,11 @@ export KEYSTORE_PASSWORD KEY_PASSWORD
 "$TOOLS/apksigner" sign --ks "$KEYSTORE_PATH" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
   --ks-key-alias "$KEY_ALIAS" --out dist/gepeto-assistant.apk build/aligned.apk
 "$TOOLS/apksigner" verify --verbose --print-certs dist/gepeto-assistant.apk
+"$TOOLS/zipalign" -c -P 16 4 dist/gepeto-assistant.apk
+unzip -tq dist/gepeto-assistant.apk
+if "$TOOLS/aapt" dump permissions dist/gepeto-assistant.apk | grep -q 'android.permission.INTERNET'; then
+  echo 'Unexpected INTERNET permission in APK' >&2
+  exit 1
+fi
 (cd dist && sha256sum gepeto-assistant.apk > SHA256SUMS.txt)
 echo 'Built dist/gepeto-assistant.apk and dist/SHA256SUMS.txt'

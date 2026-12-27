@@ -35,3 +35,5 @@ WakeService es un foreground service de micrófono iniciado por el usuario desde
 ## Validación
 
 El script de CI compila y firma; una compilación correcta no comprueba cómo expone ChatGPT sus botones ni la captura física. ADB se incluye como herramienta de diagnóstico y prueba en dispositivo. El script original se conserva como histórico de Talk to Dot. La app tiene un identificador nuevo (local.gepetoassistant) para que su nueva firma no entre en conflicto con Talk to Dot.
+
+Durante el desarrollo se cargó el modelo español en Vosk de escritorio 0.3.45 y se construyeron las dos gramáticas finales sin avisos de palabras ausentes. El nombre Gepeto no existe como palabra individual en ese modelo; se emplean las secuencias fonéticas `ge peto` y `je peto`, comprobadas en su vocabulario. Esta comprobación de carga no mide la precisión con una voz real ni verifica la biblioteca Android.

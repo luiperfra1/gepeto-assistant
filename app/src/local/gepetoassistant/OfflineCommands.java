@@ -15,10 +15,10 @@ import java.util.zip.ZipInputStream;
 final class OfflineCommands implements AutoCloseable {
     static final int RATE = 16000;
     private static final String[] WAKE = {
-        "hola gepeto", "hola gepetto", "hola je peto", "hola ge peto", "hola que peto"
+        "hola je peto", "hola ge peto"
     };
     private static final String[] END = {
-        "gepeto cuelga", "gepetto cuelga", "je peto cuelga", "ge peto cuelga", "que peto cuelga"
+        "je peto cuelga", "ge peto cuelga"
     };
     private final Model model;
 
@@ -30,6 +30,7 @@ final class OfflineCommands implements AutoCloseable {
     Recognizer recognizer(boolean hangup) throws IOException {
         JSONArray grammar = new JSONArray();
         for (String phrase : hangup ? END : WAKE) grammar.put(phrase);
+        grammar.put(hangup ? "cuelga" : "hola");
         grammar.put("[unk]");
         Recognizer recognizer = new Recognizer(model, RATE, grammar.toString());
         recognizer.setWords(true);
@@ -41,7 +42,7 @@ final class OfflineCommands implements AutoCloseable {
             JSONObject json = new JSONObject(result);
             if (!Arrays.asList(hangup ? END : WAKE).contains(json.optString("text"))) return false;
             JSONArray words = json.optJSONArray("result");
-            if (words == null || words.length() < 2) return false;
+            if (words == null || words.length() != 3) return false;
             for (int i = 0; i < words.length(); i++) {
                 if (words.getJSONObject(i).optDouble("conf", 0) < 0.75) return false;
             }

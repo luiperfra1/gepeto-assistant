@@ -17,7 +17,8 @@ args = parser.parse_args()
 
 def adb(*command):
     prefix = ["adb"] + (["-s", args.serial] if args.serial else [])
-    process = subprocess.run(prefix + list(command), capture_output=True, text=True, timeout=30)
+    process = subprocess.run(prefix + list(command), capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=30)
     if process.returncode:
         raise RuntimeError(process.stderr.strip() or "ADB command failed")
     return process.stdout

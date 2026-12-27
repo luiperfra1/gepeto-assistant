@@ -22,8 +22,8 @@ public class ZipService extends AccessibilityService {
     static ZipService instance;
     private static final long WATCHDOG_MS = 120, RETRY_MS = 700, DOT_SETTLE_MS = 4000;
     private static final long CALL_LIMIT_MS = 30 * 60 * 1000;
-    private static final String[] CALL = {"Call", "Call Dot", "Voice call", "Start call", "Start voice call", "Llamar", "Llamada de voz", "Iniciar llamada", "Iniciar llamada de voz"};
-    private static final String[] END = {"End call", "Hang up", "End voice call", "Leave call", "Finalizar llamada", "Terminar llamada", "Colgar", "Salir de la llamada"};
+    private static final String[] CALL = {"Call", "Call Dot", "Voice call", "Start call", "Start a call", "Start voice call", "Start a voice call", "Llamar", "Llamada de voz", "Iniciar llamada", "Iniciar llamada de voz"};
+    private static final String[] END = {"End call", "Hang up", "End voice call", "End voice conversation", "Leave call", "Finalizar llamada", "Terminar llamada", "Colgar", "Salir de la llamada"};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::step;
     private enum Phase { NONE, WAKING, NAVIGATING, CONNECTING, CALL }
@@ -163,7 +163,7 @@ public class ZipService extends AccessibilityService {
                     }
                     if (now - composerSeenAt >= 150) {
                         AccessibilityNodeInfo phone = findAny(root, CALL);
-                        if (phone == null) phone = findAny(root, "Call " + targetName, "Llamar a " + targetName);
+                        if (phone == null) phone = findAny(root, "Call " + targetName, "Call with " + targetName, "Llamar a " + targetName);
                         if (phone != null && click(phone, false)) {
                             phase = Phase.CONNECTING;
                             deadline = now + 15000;
@@ -221,7 +221,10 @@ public class ZipService extends AccessibilityService {
     }
 
     void turnScreenOff() {
-        if (Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        if (Build.VERSION.SDK_INT >= 28 && chatRoot() != null && !communicationMode()) {
+            boolean requested = performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+            Log.i(WakeService.TAG, requested ? "Apagado de pantalla solicitado" : "Android rechazó el apagado");
+        }
     }
 
     private AccessibilityNodeInfo findAny(AccessibilityNodeInfo node, String... wanted) {

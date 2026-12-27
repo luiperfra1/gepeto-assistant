@@ -26,7 +26,7 @@ public class WakeService extends Service {
     private OfflineCommands engine;
     private Capture capture;
     private Runnable afterCapture;
-    private boolean continuous, destroyed;
+    private boolean continuous, destroyed, terminalError;
     private int errors;
     private enum Phase { IDLE, NAVIGATING, CALL, COOLDOWN }
     private Phase phase = Phase.IDLE;
@@ -163,13 +163,21 @@ public class WakeService extends Service {
     }
 
     private void failStopped(String message) {
+        terminalError = true;
         update(message);
-        ToastNotice.show(this, message);
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
         stopSelf();
     }
 
     private void startCapture(boolean hangup) {
         if (capture != null || destroyed) return;
+        if (!hangup) {
+            int mode = getSystemService(AudioManager.class).getMode();
+            if (mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL) {
+                failStopped("Hay una comunicación activa. Finalízala antes de escuchar.");
+                return;
+            }
+        }
         Capture task = new Capture(hangup);
         capture = task;
         if (!wakeLock.isHeld()) wakeLock.acquire();
@@ -211,24 +219,28 @@ public class WakeService extends Service {
                     });
                     short[] samples = new short[1600];
                     long mutedSince = 0;
+                    long lastProbe = 0;
                     while (!cancelled) {
                         int count = record.read(samples, 0, samples.length);
                         if (count < 0) throw new IllegalStateException("microphone read");
-                        if (Build.VERSION.SDK_INT >= 29) {
-                            AudioRecordingConfiguration config = record.getActiveRecordingConfiguration();
-                            boolean silenced = config != null && config.isClientSilenced();
-                            if (silenced) {
-                                if (mutedSince == 0) mutedSince = SystemClock.elapsedRealtime();
-                                if (SystemClock.elapsedRealtime() - mutedSince > 1500) throw new IllegalStateException("microphone silenced");
-                                continue;
+                        long now = SystemClock.elapsedRealtime();
+                        if (now - lastProbe >= 1000) {
+                            lastProbe = now;
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                AudioRecordingConfiguration config = record.getActiveRecordingConfiguration();
+                                boolean silenced = config != null && config.isClientSilenced();
+                                if (silenced) {
+                                    if (mutedSince == 0) mutedSince = now;
+                                    if (now - mutedSince >= 2000) throw new IllegalStateException("microphone silenced");
+                                } else mutedSince = 0;
                             }
-                            mutedSince = 0;
+                            if (hangup) {
+                                int mode = getSystemService(AudioManager.class).getMode();
+                                if (mode != AudioManager.MODE_IN_COMMUNICATION && mode != AudioManager.MODE_IN_CALL)
+                                    throw new IllegalStateException("communication mode changed");
+                            }
                         }
-                        if (hangup) {
-                            int mode = getSystemService(AudioManager.class).getMode();
-                            if (mode != AudioManager.MODE_IN_COMMUNICATION && mode != AudioManager.MODE_IN_CALL)
-                                throw new IllegalStateException("communication mode changed");
-                        }
+                        if (mutedSince != 0) continue;
                         if (count > 0 && recognizer.acceptWaveForm(samples, count)
                             && OfflineCommands.matches(recognizer.getResult(), hangup)) {
                             matched = true;
@@ -281,6 +293,7 @@ public class WakeService extends Service {
 
     @Override public void onDestroy() {
         destroyed = true;
+        if (!terminalError) Preferences.get(this).edit().remove("lastStatus").apply();
         instance = null;
         handler.removeCallbacksAndMessages(null);
         if (capture != null) capture.cancelled = true;
@@ -293,9 +306,4 @@ public class WakeService extends Service {
     }
     @Override public IBinder onBind(Intent intent) { return null; }
 
-    private static final class ToastNotice {
-        static void show(Context context, String message) {
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show();
-        }
-    }
 }
