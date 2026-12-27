@@ -8,28 +8,33 @@ import org.vosk.Model;
 import org.vosk.Recognizer;
 import java.io.*;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /** Audio samples and recognition results exist only in process memory. */
 final class OfflineCommands implements AutoCloseable {
     static final int RATE = 16000;
-    private static final String[] WAKE = {
-        "hola je peto", "hola ge peto"
-    };
-    private static final String[] END = {
-        "je peto cuelga", "ge peto cuelga"
-    };
+    // Both "ge peto" and "je peto" have the same Spanish pronunciation.
+    // A single spelling avoids dividing the posterior confidence between homophones.
+    private static final String WAKE_GRAMMAR = "hola ge peto";
+    private static final String END_GRAMMAR = "ge peto cuelga";
+    private static final String[] WAKE = {"hola ge peto", "hola je peto", "hola gepeto", "hola jepeto"};
+    private static final String[] END = {"ge peto cuelga", "je peto cuelga", "gepeto cuelga", "jepeto cuelga"};
     private final Model model;
 
-    OfflineCommands(Context context) throws IOException {
+    OfflineCommands(Context context, VoiceDiagnostics diagnostics) throws IOException {
         LibVosk.vosk_set_log_level(-1);
-        model = new Model(installModel(context).getAbsolutePath());
+        diagnostics.model("Preparando archivos locales");
+        File directory = installModel(context);
+        diagnostics.model("Cargando modelo de español");
+        model = new Model(directory.getAbsolutePath());
+        diagnostics.model("Listo (español, 16 kHz)");
     }
 
     Recognizer recognizer(boolean hangup) throws IOException {
         JSONArray grammar = new JSONArray();
-        for (String phrase : hangup ? END : WAKE) grammar.put(phrase);
+        grammar.put(hangup ? END_GRAMMAR : WAKE_GRAMMAR);
         grammar.put(hangup ? "cuelga" : "hola");
         grammar.put("[unk]");
         Recognizer recognizer = new Recognizer(model, RATE, grammar.toString());
@@ -37,18 +42,49 @@ final class OfflineCommands implements AutoCloseable {
         return recognizer;
     }
 
-    static boolean matches(String result, boolean hangup) {
+    static final class Evaluation {
+        final String text;
+        final boolean matched;
+        final String detail;
+
+        Evaluation(String text, boolean matched, String detail) {
+            this.text = text;
+            this.matched = matched;
+            this.detail = detail;
+        }
+    }
+
+    static String partialText(String result) {
+        try {
+            return new JSONObject(result).optString("partial");
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    static Evaluation evaluate(String result, boolean hangup) {
         try {
             JSONObject json = new JSONObject(result);
-            if (!Arrays.asList(hangup ? END : WAKE).contains(json.optString("text"))) return false;
-            JSONArray words = json.optJSONArray("result");
-            if (words == null || words.length() != 3) return false;
-            for (int i = 0; i < words.length(); i++) {
-                if (words.getJSONObject(i).optDouble("conf", 0) < 0.75) return false;
+            String recognized = json.optString("text").trim();
+            if (recognized.isEmpty()) return new Evaluation("", false, "Sin voz reconocida");
+            if (!Arrays.asList(hangup ? END : WAKE).contains(recognized)) {
+                return new Evaluation(recognized, false, "No coincide con la frase de activación");
             }
-            return true;
+            JSONArray words = json.optJSONArray("result");
+            if (words == null || words.length() != recognized.split("\\s+").length) {
+                return new Evaluation(recognized, false, "Resultado sin confianza por palabra");
+            }
+            double confidence = 1;
+            for (int i = 0; i < words.length(); i++) {
+                confidence = Math.min(confidence, words.getJSONObject(i).optDouble("conf", 0));
+            }
+            String level = String.format(Locale.ROOT, "%.0f%%", confidence * 100);
+            if (confidence < 0.75) {
+                return new Evaluation(recognized, false, "Coincide, confianza insuficiente (" + level + ")");
+            }
+            return new Evaluation(recognized, true, (hangup ? "Cuelgue" : "Activación") + " detectada (" + level + ")");
         } catch (Exception ignored) {
-            return false;
+            return new Evaluation("", false, "Resultado de Vosk no válido");
         }
     }
 

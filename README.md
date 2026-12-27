@@ -5,7 +5,7 @@ Tu asistente de voz para una tablet Android con un Dot personal de ChatGPT. Di �
 [![Build APK](https://github.com/luiperfra1/gepeto-assistant/actions/workflows/build.yml/badge.svg)](https://github.com/luiperfra1/gepeto-assistant/actions/workflows/build.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Versión 0.1.0 experimental.** La navegación y los comandos de voz aún requieren validación física en Xiaomi Pad 6. El APK incluye el motor de voz y el modelo de español. No requiere instalar complementos de voz ni usar un PC después de configurarlo.
+**Versión publicada 0.1.0 experimental.** El código de la versión de desarrollo 0.1.2 incorpora correcciones verificadas en la Xiaomi Pad 6 mediante ADB de la navegación y la frase de activación. Consulta los [resultados físicos](docs/pruebas-adb.md). El APK incluye el motor de voz y el modelo de español. No requiere instalar complementos de voz ni usar un PC después de configurarlo.
 
 ## 1. Instalar en tu tablet
 
@@ -34,6 +34,7 @@ Tras reiniciar la tablet, abre la aplicación y activa la escucha. Android restr
 ## 3. Utilizar
 
 - Di **Hola, Gepeto** y deja una pausa al final. El servicio libera su micrófono antes de pedir la apertura de ChatGPT.
+- Desde v0.1.2, **Diagnóstico de voz** muestra el estado efectivo del micrófono, el modelo, la última frase reconocida, la detección y los errores. El switch de detalle de Logcat es para pruebas temporales y está desactivado por defecto.
 - Cuando termine la llamada desde ChatGPT, Gepeto Assistant intenta confirmar el regreso al chat, apagar la pantalla si la opción está habilitada y volver a escuchar.
 - **Gepeto, cuelga** es experimental y opcional. Activa el interruptor correspondiente antes de la llamada. Solo se intenta en Android 10+ si detecta un modo de audio de comunicación. Si Android silencia la captura o ChatGPT no usa una ruta compatible, cuelga con el botón oficial de ChatGPT.
 - Si tienes bloqueo seguro, desbloquea la tablet manualmente. Apagar la pantalla con accesibilidad puede activar el bloqueo seguro; puedes desactivar esa función cuando lo prefieras. En Android 8 se omite el apagado automático.

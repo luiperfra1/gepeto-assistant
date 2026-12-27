@@ -42,3 +42,18 @@ Los últimos comandos son herramientas de diagnóstico del sistema. Sus resultad
 ## Resultado de esta fase
 
 Al preparar v0.1.0, adb devices -l no devolvió dispositivos conectados. Todas las pruebas físicas se quedan pendientes, incluidos los selectores de llamada en la versión real y cualquier medición de autonomía. La compilación y la firma se registran en GitHub Actions.
+
+## Resultados posteriores en la Xiaomi Pad 6
+
+Dispositivo 23043RP34G, Android 14, HyperOS OS2.0.16.0.UMZMIXM y ChatGPT 1.2026.349.
+
+- La inspección ADB de la interfaz real identificó las etiquetas `Envíale un mensaje a Gepeto`, `Llamar`, `Menú de navegación` y `Finalizar`. La barra lateral presenta Inicio, Gepeto y Más.
+- El enlace HTTPS /dots se resolvió dentro de ChatGPT y abrió la conversación del Dot desde Inicio. Se incorporó como ruta preferente. El usuario confirmó que el botón manual funciona en la versión 0.1.1 instalada por ADB.
+- En el diagnóstico de voz, Android confirmó micrófono activo y no silenciado, AudioRecord PCM a 16 kHz y modelo Vosk cargado. Dos pronunciaciones reales produjeron `hola je peto` y fueron rechazadas con confianza mínima del 50%, frente al requisito del 75%. Se corrigió la gramática para usar una sola grafía fonética y aceptar las cuatro variantes de transcripción.
+- El APK local 0.1.2, firmado con el certificado original, se instaló mediante ADB estándar. El hash del APK instalado fue `3da3661c5230e413fb68aa8da419b66f5dfa03216cdbc985f237c354af5ff3d1`.
+- En una prueba real de voz de la versión corregida, Logcat registró activación con confianza del 100%, apertura mediante el enlace nativo, solicitud del botón de llamada, confirmación de la interfaz de llamada, detección del fin, solicitud de apagado y reanudación de la captura. El usuario confirmó el funcionamiento con la tablet desbloqueada.
+- Dos activaciones posteriores con bloqueo seguro se detectaron, pero se rechazó abrir ChatGPT hasta que se desbloquee manualmente la tablet. También se observó un límite de tiempo de navegación en otro intento, por lo que la fiabilidad de todas las rutas todavía requiere repetición.
+
+El diagnóstico de voz muestra el nivel de entrada, muestras, estado del micrófono y modelo, transcripción parcial, última frase definitiva, decisión de activación y errores. Los datos se mantienen en memoria y la opción de mostrar transcripciones en Logcat es temporal y está desactivada por defecto. No se almacenaron grabaciones ni se concedieron permisos automáticamente.
+
+Se restauró el valor original de mantener pantalla encendida por USB tras las pruebas. Pendientes: evaluación sistemática de falsos positivos, precisión a distintas distancias, autonomía, cuelgue por voz compartida, apagado prolongado y Echo Dot.

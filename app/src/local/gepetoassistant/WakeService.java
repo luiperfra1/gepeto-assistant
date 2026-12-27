@@ -16,7 +16,8 @@ public class WakeService extends Service {
     private static final String STOP = "local.gepetoassistant.STOP";
     private static final String END = "local.gepetoassistant.END";
     static final String TAG = "GepetoAssistant";
-    static WakeService instance;
+    static volatile WakeService instance;
+    static final VoiceDiagnostics diagnostics = new VoiceDiagnostics();
 
     private static final int NOTICE = 1;
     private static final String CHANNEL = "listening";
@@ -35,6 +36,7 @@ public class WakeService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         instance = this;
+        diagnostics.beginSession();
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Escucha y llamadas", NotificationManager.IMPORTANCE_LOW));
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Gepeto:listen");
@@ -49,9 +51,10 @@ public class WakeService extends Service {
         try {
             startForeground(NOTICE, notification());
         } catch (RuntimeException error) {
+            diagnostics.failure("Inicio de servicio de micrófono", error);
             stopSelf(); return START_NOT_STICKY;
         }
-        if (ZipService.instance == null) {
+        if (CALL.equals(action) && ZipService.instance == null) {
             failStopped("Activa la accesibilidad antes de escuchar.");
             return START_NOT_STICKY;
         }
@@ -153,17 +156,31 @@ public class WakeService extends Service {
         handler.postDelayed(() -> {
             if (destroyed) return;
             phase = Phase.IDLE;
-            if (ZipService.instance == null) { failStopped("Accesibilidad desactivada"); return; }
             startCapture(false);
         }, 3000);
     }
 
     void accessibilityDisconnected() {
-        if (!destroyed) failStopped("Accesibilidad desconectada. Activa de nuevo la escucha.");
+        if (destroyed) return;
+        if (continuous && (phase == Phase.IDLE || phase == Phase.COOLDOWN)) {
+            diagnostics.error = "Accesibilidad desconectada; la detección local puede continuar.";
+            update("Escucha local; accesibilidad pendiente para llamar.");
+        } else {
+            failStopped("Accesibilidad desconectada. Activa de nuevo la escucha.");
+        }
+    }
+
+    void accessibilityConnected() {
+        if (destroyed || !continuous || phase != Phase.IDLE) return;
+        if (diagnostics.error.startsWith("Accesibilidad desconectada")) diagnostics.error = "";
+        if (capture != null && diagnostics.microphone.startsWith("Grabando")) {
+            update("Escuchando: Hola, Gepeto");
+        }
     }
 
     private void failStopped(String message) {
         terminalError = true;
+        if (diagnostics.error.isEmpty()) diagnostics.error = message;
         update(message);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
         stopSelf();
@@ -180,6 +197,9 @@ public class WakeService extends Service {
         }
         Capture task = new Capture(hangup);
         capture = task;
+        diagnostics.resetAudio();
+        diagnostics.partial("");
+        diagnostics.microphone("Inicializando");
         if (!wakeLock.isHeld()) wakeLock.acquire();
         update(hangup ? "Escuchando cuelgue (experimental)…" : "Preparando reconocimiento local…");
         worker.execute(task);
@@ -200,29 +220,43 @@ public class WakeService extends Service {
             boolean matched = false;
             boolean failed = false;
             AudioRecord record = null;
+            String stage = "Modelo Vosk";
             try {
-                if (engine == null) engine = new OfflineCommands(WakeService.this);
+                if (engine == null) engine = new OfflineCommands(WakeService.this, diagnostics);
+                else diagnostics.model("Listo (modelo reutilizado)");
                 if (cancelled) return;
+                stage = "Inicialización de AudioRecord";
                 int minimum = AudioRecord.getMinBufferSize(OfflineCommands.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 if (minimum <= 0) throw new IllegalStateException("audio buffer");
                 record = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     OfflineCommands.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                     Math.max(minimum, 6400));
                 if (record.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("microphone unavailable");
+                stage = "Gramática Vosk";
                 try (Recognizer recognizer = engine.recognizer(hangup)) {
                     if (cancelled) return;
+                    diagnostics.model("Listo (gramática activa)");
+                    stage = "Inicio de captura";
                     record.startRecording();
                     if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException("microphone unavailable");
+                    diagnostics.error = "";
+                    diagnostics.microphone("Grabando, 16 kHz");
                     handler.post(() -> {
                         if (capture == this && !cancelled && !destroyed)
-                            update(hangup ? "Prueba de cuelgue activa: Gepeto, cuelga" : "Escuchando: Hola, Gepeto");
+                            update(hangup ? "Prueba de cuelgue activa: Gepeto, cuelga"
+                                    : "Escuchando: Hola, Gepeto"
+                                    + (ZipService.instance == null ? " (accesibilidad pendiente)" : ""));
                     });
                     short[] samples = new short[1600];
                     long mutedSince = 0;
                     long lastProbe = 0;
+                    long lastPartial = 0;
                     while (!cancelled) {
+                        stage = "Lectura del micrófono";
                         int count = record.read(samples, 0, samples.length);
-                        if (count < 0) throw new IllegalStateException("microphone read");
+                        if (cancelled) break;
+                        if (count < 0) throw new IllegalStateException("AudioRecord.read devolvió " + count);
+                        diagnostics.audio(samples, count);
                         long now = SystemClock.elapsedRealtime();
                         if (now - lastProbe >= 1000) {
                             lastProbe = now;
@@ -231,31 +265,50 @@ public class WakeService extends Service {
                                 boolean silenced = config != null && config.isClientSilenced();
                                 if (silenced) {
                                     if (mutedSince == 0) mutedSince = now;
+                                    diagnostics.microphone("Silenciado por Android");
                                     if (now - mutedSince >= 2000) throw new IllegalStateException("microphone silenced");
-                                } else mutedSince = 0;
+                                } else {
+                                    mutedSince = 0;
+                                    diagnostics.microphone(config == null ? "Grabando, estado de silencio desconocido"
+                                            : "Grabando, no silenciado");
+                                }
                             }
                             if (hangup) {
                                 int mode = getSystemService(AudioManager.class).getMode();
                                 if (mode != AudioManager.MODE_IN_COMMUNICATION && mode != AudioManager.MODE_IN_CALL)
                                     throw new IllegalStateException("communication mode changed");
                             }
+                            diagnostics.heartbeat();
                         }
                         if (mutedSince != 0) continue;
-                        if (count > 0 && recognizer.acceptWaveForm(samples, count)
-                            && OfflineCommands.matches(recognizer.getResult(), hangup)) {
-                            matched = true;
-                            break;
+                        if (count <= 0) continue;
+                        stage = "Reconocimiento Vosk";
+                        if (recognizer.acceptWaveForm(samples, count)) {
+                            OfflineCommands.Evaluation result = OfflineCommands.evaluate(recognizer.getResult(), hangup);
+                            diagnostics.finalPhrase(result);
+                            if (result.matched) {
+                                matched = true;
+                                break;
+                            }
+                        } else if (now - lastPartial >= 250) {
+                            lastPartial = now;
+                            diagnostics.partial(OfflineCommands.partialText(recognizer.getPartialResult()));
                         }
                     }
                     java.util.Arrays.fill(samples, (short) 0);
                 }
             } catch (Exception | LinkageError error) {
                 failed = true;
+                diagnostics.failure(stage, error);
+                if (engine == null || "Gramática Vosk".equals(stage)) {
+                    diagnostics.model("Error de inicialización");
+                }
             } finally {
                 if (record != null) {
                     try { record.stop(); } catch (RuntimeException ignored) { }
                     record.release();
                 }
+                diagnostics.microphone(failed ? "Liberado tras error" : "Liberado");
                 final boolean result = matched, failure = failed;
                 handler.post(() -> captureFinished(this, result, failure));
             }
@@ -297,9 +350,14 @@ public class WakeService extends Service {
         instance = null;
         handler.removeCallbacksAndMessages(null);
         if (capture != null) capture.cancelled = true;
+        else diagnostics.microphone("Detenido");
+        diagnostics.model("Liberando modelo");
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (ZipService.instance != null) ZipService.instance.cancel();
-        worker.execute(() -> { if (engine != null) engine.close(); });
+        worker.execute(() -> {
+            if (engine != null) engine.close();
+            if (instance == null) diagnostics.model("Sin cargar");
+        });
         worker.shutdown();
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();

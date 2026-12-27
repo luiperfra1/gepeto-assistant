@@ -12,6 +12,7 @@ import android.widget.*;
 
 public class MainActivity extends Activity {
     private TextView status;
+    private TextView voiceDiagnostic;
     private Button toggle;
     private final Handler handler = new Handler();
     private final Runnable refresh = new Runnable() {
@@ -41,6 +42,20 @@ public class MainActivity extends Activity {
             update();
         });
         button(layout, "Llamar a mi Dot", () -> start(true));
+        TextView diagnosticTitle = new TextView(this);
+        diagnosticTitle.setText("Diagnóstico de voz");
+        diagnosticTitle.setTextSize(21);
+        diagnosticTitle.setPadding(0,padding,0,padding / 2);
+        layout.addView(diagnosticTitle);
+        voiceDiagnostic = new TextView(this);
+        voiceDiagnostic.setTextSize(15);
+        voiceDiagnostic.setTextIsSelectable(true);
+        layout.addView(voiceDiagnostic);
+        Switch detailedLog = new Switch(this);
+        detailedLog.setText("Diagnóstico detallado en Logcat (temporal)");
+        detailedLog.setChecked(WakeService.diagnostics.verbose);
+        detailedLog.setOnCheckedChangeListener((v, checked) -> WakeService.diagnostics.verbose = checked);
+        layout.addView(detailedLog);
         button(layout, "Configurar Dot e icono", () -> startActivity(new Intent(this, SettingsActivity.class)));
         button(layout, "Permitir accesibilidad", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         Switch lock = new Switch(this);
@@ -72,7 +87,7 @@ public class MainActivity extends Activity {
     }
 
     private void start(boolean call) {
-        if (ZipService.instance == null) {
+        if (call && ZipService.instance == null) {
             Toast.makeText(this, "Activa la accesibilidad de Gepeto Assistant.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -108,8 +123,11 @@ public class MainActivity extends Activity {
 
     private void update() {
         WakeService service = WakeService.instance;
+        String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        boolean configured = enabled != null && enabled.contains(getPackageName() + "/");
         status.setText((service == null ? "Escucha desactivada\n" + Preferences.get(this).getString("lastStatus","") : service.status) + "\nDot: " + DotSettings.name(this)
-            + "\nAccesibilidad: " + (ZipService.instance != null ? "activa" : "pendiente"));
+            + "\nAccesibilidad: " + (ZipService.instance != null ? "activa" : configured ? "habilitada, sin conexión" : "pendiente"));
+        voiceDiagnostic.setText(WakeService.diagnostics.summary());
         toggle.setText(service == null ? "Activar escucha" : "Desactivar escucha");
     }
 

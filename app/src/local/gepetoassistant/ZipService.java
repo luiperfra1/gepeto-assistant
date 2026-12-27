@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -33,7 +34,10 @@ public class ZipService extends AccessibilityService {
     private String lastAction = "", targetName;
     private boolean hangupRequested;
 
-    @Override protected void onServiceConnected() { instance = this; }
+    @Override protected void onServiceConnected() {
+        instance = this;
+        if (WakeService.instance != null) WakeService.instance.accessibilityConnected();
+    }
     @Override public void onDestroy() {
         cancel();
         instance = null;
@@ -78,13 +82,24 @@ public class ZipService extends AccessibilityService {
         if (keyguard.isDeviceLocked() || keyguard.isKeyguardLocked()) {
             fail(false, "Desbloquea la tablet para llamar"); return;
         }
-        Intent intent = getPackageManager().getLaunchIntentForPackage(CHATGPT);
-        if (intent == null) { fail(false, "ChatGPT no está instalado"); return; }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent launcher = getPackageManager().getLaunchIntentForPackage(CHATGPT);
+        if (launcher == null) { fail(false, "ChatGPT no está instalado"); return; }
+        launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent dots = new Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/dots"))
+                .setPackage(CHATGPT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         phase = Phase.NAVIGATING;
         deadline = SystemClock.elapsedRealtime() + 30000;
         try {
-            startActivity(intent);
+            if (dots.resolveActivity(getPackageManager()) != null) {
+                try {
+                    startActivity(dots);
+                    Log.i(WakeService.TAG, "Enlace nativo Dots solicitado");
+                } catch (RuntimeException error) {
+                    startActivity(launcher);
+                }
+            } else {
+                startActivity(launcher);
+            }
             Log.i(WakeService.TAG, "Navegación a Dot iniciada");
             schedule(0);
         } catch (RuntimeException error) {
@@ -113,7 +128,19 @@ public class ZipService extends AccessibilityService {
 
     private boolean isComposer(AccessibilityNodeInfo root) {
         return findAny(root, "Message " + targetName, "Mensaje a " + targetName,
-            "Enviar mensaje a " + targetName, "Escribe a " + targetName, "Mensaje para " + targetName) != null;
+            "Enviar mensaje a " + targetName, "Escribe a " + targetName, "Mensaje para " + targetName,
+            "Envíale un mensaje a " + targetName) != null;
+    }
+
+    private AccessibilityNodeInfo findEndButton(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo end = findAny(root, END);
+        if (end != null) return end;
+        // "Finalizar" by itself is ambiguous outside the actual call screen.
+        if (findAny(root, "Minimizar llamada") != null
+                && findAny(root, "Cambiar salida de audio") != null) {
+            return findAny(root, "Finalizar");
+        }
+        return null;
     }
 
     private AccessibilityNodeInfo chatRoot() {
@@ -137,9 +164,11 @@ public class ZipService extends AccessibilityService {
         if (phase == Phase.WAKING) { schedule(500); return; }
         AccessibilityNodeInfo root = chatRoot();
         if (root != null) {
-            boolean sidebar = findAny(root, "Scheduled", "Programado", "Programadas", "Tareas programadas", "Programados") != null;
+            boolean sidebar = findAny(root, "Scheduled", "Programado", "Programadas", "Tareas programadas", "Programados") != null
+                    || (findAny(root, "Cerrar") != null && findAny(root, "Inicio") != null
+                        && findAny(root, "Más") != null);
             boolean composer = !sidebar && isComposer(root);
-            AccessibilityNodeInfo endButton = findAny(root, END);
+            AccessibilityNodeInfo endButton = findEndButton(root);
             if (phase == Phase.CONNECTING) {
                 if (endButton != null) {
                     phase = Phase.CALL;
@@ -180,7 +209,7 @@ public class ZipService extends AccessibilityService {
                 String action;
                 if (sidebar) { target = findAny(root, targetName); action = "dot"; }
                 else {
-                    target = findAny(root, "Menu", "Menú", "Open menu", "Abrir menú"); action = "menu";
+                    target = findAny(root, "Menu", "Menú", "Open menu", "Abrir menú", "Menú de navegación"); action = "menu";
                     if (target == null) {
                         action = "up";
                         target = findAny(root, "Navigate up", "Navegar para cima", "Navegar hacia arriba", "Volver");
@@ -206,7 +235,7 @@ public class ZipService extends AccessibilityService {
         if (phase != Phase.CALL || hangupRequested) return false;
         AccessibilityNodeInfo root = chatRoot();
         if (root == null) return false;
-        AccessibilityNodeInfo end = findAny(root, END);
+        AccessibilityNodeInfo end = findEndButton(root);
         if (end == null || !click(end, false)) return false;
         hangupRequested = true;
         deadline = SystemClock.elapsedRealtime() + 15000;
