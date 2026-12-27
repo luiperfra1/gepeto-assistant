@@ -23,6 +23,7 @@ jobs:
       - name: Check build script and release version
         run: |
           bash -n scripts/build.sh
+          bash -n scripts/prepare-speech.sh
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
             [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo 'Tag must match Android versionName'; exit 1; }
@@ -73,6 +74,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/talk-to-dot.apk dist/SHA256SUMS.txt \
-            --verify-tag --title "Talk to Dot $GITHUB_REF_NAME" \
-            --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          gh release create "$GITHUB_REF_NAME" dist/gepeto-assistant.apk dist/SHA256SUMS.txt \
+            --verify-tag --title "Gepeto Assistant $GITHUB_REF_NAME" \
+            --prerelease --notes-file "docs/releases/$GITHUB_REF_NAME.md"

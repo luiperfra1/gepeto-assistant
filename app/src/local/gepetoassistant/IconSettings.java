@@ -1,4 +1,4 @@
-package local.zipshortcut;
+package local.gepetoassistant;
 
 import android.content.ComponentName;
 import android.content.Context;

@@ -1,4 +1,4 @@
-package local.zipshortcut;
+package local.gepetoassistant;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -41,8 +41,8 @@ public class SettingsActivity extends Activity {
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(24),dp(24),dp(24),dp(32));
-        content.addView(text("Your Dot",30,TEXT,true));
-        content.addView(text("Make your shortcut feel like your Dot.",16,MUTED,false));
+        content.addView(text("Tu Dot",30,TEXT,true));
+        content.addView(text("Personaliza tu asistente.",16,MUTED,false));
 
         LinearLayout summary=new LinearLayout(this);
         summary.setGravity(Gravity.CENTER_VERTICAL);
@@ -56,26 +56,26 @@ public class SettingsActivity extends Activity {
         summaryText.setPadding(dp(16),0,0,0);
         previewName=text("",22,TEXT,true);
         summaryText.addView(previewName);
-        summaryText.addView(text("Talk to Dot",14,MUTED,false));
+        summaryText.addView(text("Gepeto Assistant",14,MUTED,false));
         summary.addView(summaryText);
         content.addView(summary,spaced(dp(24)));
 
-        content.addView(text("Dot name",17,TEXT,true),spaced(dp(24)));
+        content.addView(text("Nombre del Dot",17,TEXT,true),spaced(dp(24)));
         name=new EditText(this);
-        name.setContentDescription("Dot name");
+        name.setContentDescription("Nombre del Dot");
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         name.setTextColor(TEXT);
         name.setHintTextColor(MUTED);
-        name.setHint("Name in ChatGPT");
+        name.setHint("Nombre en ChatGPT");
         name.setBackground(surface(PANEL,0));
         name.setBackgroundTintList(ColorStateList.valueOf(PANEL));
         name.setPadding(dp(16),dp(12),dp(16),dp(12));
         name.setText(state==null ? DotSettings.name(this) : state.getString("name",DotSettings.name(this)));
         content.addView(name,spaced(dp(8)));
-        content.addView(text("Match the name in ChatGPT, including capitalization.",14,MUTED,false),spaced(dp(8)));
-        content.addView(text("Home screen icon",17,TEXT,true),spaced(dp(24)));
-        content.addView(text("Pick a Dot-style character for your shortcut.",14,MUTED,false),spaced(dp(4)));
+        content.addView(text("Escribe el nombre tal como se muestra en ChatGPT.",14,MUTED,false),spaced(dp(8)));
+        content.addView(text("Icono de inicio",17,TEXT,true),spaced(dp(24)));
+        content.addView(text("Selecciona tu icono.",14,MUTED,false),spaced(dp(4)));
 
         for (int row=0;row<2;row++) {
             LinearLayout line=new LinearLayout(this);
@@ -102,11 +102,11 @@ public class SettingsActivity extends Activity {
             }
             content.addView(line,spaced(dp(10)));
         }
-        content.addView(text("Your launcher may take a moment to show the new icon.",14,MUTED,false),spaced(dp(12)));
-        Button save=button("Save changes",true);
-        save.setOnClickListener(v -> { if (saveChanges()) Toast.makeText(this,"Shortcut saved",Toast.LENGTH_SHORT).show(); });
+        content.addView(text("El icono puede tardar un momento en actualizarse.",14,MUTED,false),spaced(dp(12)));
+        Button save=button("Guardar cambios",true);
+        save.setOnClickListener(v -> { if (saveChanges()) Toast.makeText(this,"Cambios guardados",Toast.LENGTH_SHORT).show(); });
         content.addView(save,spaced(dp(24)));
-        Button open=button("Save and open Dot",false);
+        Button open=button("Guardar y volver",false);
         open.setOnClickListener(v -> {
             if (saveChanges()) {
                 startActivity(new Intent(this,LauncherActivity.class));
@@ -114,14 +114,14 @@ public class SettingsActivity extends Activity {
             }
         });
         content.addView(open,spaced(dp(8)));
-        Button reset=button("Reset name to zip",false);
+        Button reset=button("Restablecer a Gepeto",false);
         reset.setOnClickListener(v -> {
             name.setText(DotSettings.DEFAULT_NAME);
             DotSettings.save(this,DotSettings.DEFAULT_NAME);
-            Toast.makeText(this,"Default name restored: zip",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,"Nombre restablecido: Gepeto",Toast.LENGTH_SHORT).show();
         });
         content.addView(reset,spaced(dp(8)));
-        Button access=button("Open Accessibility settings",false);
+        Button access=button("Abrir ajustes de accesibilidad",false);
         access.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         content.addView(access,spaced(dp(16)));
         name.addTextChangedListener(new TextWatcher() {
@@ -136,7 +136,7 @@ public class SettingsActivity extends Activity {
     private void updatePreview() {
         preview.setImageResource(selected.drawable);
         String value=name.getText().toString().trim();
-        previewName.setText(value.isEmpty() ? "Your Dot" : value);
+        previewName.setText(value.isEmpty() ? "Tu Dot" : value);
         for (int i=0;i<tiles.size();i++) {
             IconSettings.Choice option=IconSettings.CHOICES[i];
             LinearLayout tile=tiles.get(i);
@@ -149,13 +149,13 @@ public class SettingsActivity extends Activity {
     }
     private boolean saveChanges() {
         if (name.getText().toString().trim().isEmpty()) {
-            name.setError("Enter a Dot name, or reset the name to zip.");
+            name.setError("Enter a Nombre del Dot, or reset the name to zip.");
             name.requestFocus(); return false;
         }
         try {
             IconSettings.save(this,selected);
         } catch (IllegalArgumentException | SecurityException error) {
-            Toast.makeText(this,"Could not change the icon. Please try again.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"No se pudo cambiar el icono. Inténtalo de nuevo.",Toast.LENGTH_LONG).show();
             return false;
         }
         DotSettings.save(this,name.getText().toString());

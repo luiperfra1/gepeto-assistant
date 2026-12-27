@@ -1,4 +1,4 @@
 <resources>
- <string name="configure_dot">Choose Dot</string>
- <string name="service_description">After you launch Talk to Dot, opens ChatGPT and selects your configured Dot (zip by default). Only acts in ChatGPT for 30 seconds after launch. Does not send messages, place calls, store conversation content, or use the internet. Use the service settings or the app’s Choose Dot shortcut to change the name.</string>
+ <string name="configure_dot">Configurar Dot</string>
+ <string name="service_description">Al activar Gepeto Assistant, permite abrir ChatGPT, seleccionar tu Dot e iniciar o finalizar una llamada solicitada. Solo interactúa con la interfaz de ChatGPT durante esas operaciones. Puede apagar la pantalla al terminar. No guarda conversaciones ni se conecta a internet.</string>
 </resources>

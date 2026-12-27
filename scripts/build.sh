@@ -19,14 +19,24 @@ done
 [[ -f "$ANDROID_JAR" ]] || { echo "Missing $ANDROID_JAR; install platforms;android-$SDK_PLATFORM" >&2; exit 1; }
 
 mkdir -p build/classes build/dex dist
-"$TOOLS/aapt" package -f -m -J build -M app/AndroidManifest.xml -S app/res -I "$ANDROID_JAR" -F build/unsigned.apk
+bash scripts/prepare-speech.sh
+"$TOOLS/aapt" package -f -m -J build -M app/AndroidManifest.xml -S app/res -A build/speech/assets -0 zip -I "$ANDROID_JAR" -F build/unsigned.apk
 "$TOOLS/apksigner" version >/dev/null
-javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d build/classes build/local/zipshortcut/R.java app/src/local/zipshortcut/*.java
+javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_JAR:build/speech/vosk/classes.jar:build/speech/jna/classes.jar" -d build/classes build/local/gepetoassistant/R.java app/src/local/gepetoassistant/*.java
 jar cf build/classes.jar -C build/classes .
-"$TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex build/classes.jar
-cp build/dex/classes.dex build/classes.dex
-(cd build && "$TOOLS/aapt" add unsigned.apk classes.dex)
-"$TOOLS/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+"$TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output build/dex build/classes.jar build/speech/vosk/classes.jar build/speech/jna/classes.jar
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_STORED
+
+with ZipFile("build/unsigned.apk", "a", compression=ZIP_STORED) as apk:
+    for dex in sorted(Path("build/dex").glob("classes*.dex")):
+        apk.write(dex, dex.name)
+    for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"):
+        for package, library in (("vosk", "libvosk.so"), ("jna", "libjnidispatch.so")):
+            apk.write(f"build/speech/{package}/jni/{abi}/{library}", f"lib/{abi}/{library}")
+PY
+"$TOOLS/zipalign" -f -P 16 4 build/unsigned.apk build/aligned.apk
 
 if [[ -z "${KEYSTORE_PATH:-}" ]]; then
   if [[ "${RELEASE_BUILD:-false}" == true ]]; then
@@ -49,7 +59,7 @@ else
 fi
 export KEYSTORE_PASSWORD KEY_PASSWORD
 "$TOOLS/apksigner" sign --ks "$KEYSTORE_PATH" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-  --ks-key-alias "$KEY_ALIAS" --out dist/talk-to-dot.apk build/aligned.apk
-"$TOOLS/apksigner" verify --verbose dist/talk-to-dot.apk
-(cd dist && sha256sum talk-to-dot.apk > SHA256SUMS.txt)
-echo 'Built dist/talk-to-dot.apk and dist/SHA256SUMS.txt'
+  --ks-key-alias "$KEY_ALIAS" --out dist/gepeto-assistant.apk build/aligned.apk
+"$TOOLS/apksigner" verify --verbose --print-certs dist/gepeto-assistant.apk
+(cd dist && sha256sum gepeto-assistant.apk > SHA256SUMS.txt)
+echo 'Built dist/gepeto-assistant.apk and dist/SHA256SUMS.txt'
